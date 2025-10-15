@@ -48,6 +48,10 @@ class DatabaseService:
     def initialize_database(self):
         """Initialize database tables"""
         try:
+            # Check if database file exists
+            if not os.path.exists(Config.DATABASE_PATH):
+                raise FileNotFoundError(f"Database file not found: {Config.DATABASE_PATH}")
+            
             conn = self.get_connection()
             cursor = conn.cursor()
             
@@ -62,6 +66,15 @@ class DatabaseService:
             
             conn.commit()
             conn.close()
+            
+            self.logger.info("Database initialized successfully")
+            
+        except FileNotFoundError as e:
+            self.logger.error(f"Database file missing: {str(e)}")
+            print(f"\n❌ Database file not found!")
+            print(f"📍 Expected location: {Config.DATABASE_PATH}")
+            print(f"📖 Please see CREATE_ACCDB_MANUAL.md for instructions to create the .accdb file")
+            raise
             
         except Exception as e:
             self.logger.error(f"Database initialization error: {str(e)}")
