@@ -40,10 +40,7 @@ def test_database_connection():
         cursor = conn.cursor()
         
         # Check if tables exist
-        if db.use_sqlite:
-            cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        else:
-            cursor.execute("SELECT MSysObjects.Name FROM MSysObjects WHERE MSysObjects.Type=1 AND MSysObjects.Flags=0")
+        cursor.execute("SELECT MSysObjects.Name FROM MSysObjects WHERE MSysObjects.Type=1 AND MSysObjects.Flags=0")
         
         tables = cursor.fetchall()
         print(f"📋 Found {len(tables)} tables in database")
