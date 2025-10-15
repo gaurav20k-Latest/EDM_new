@@ -1,0 +1,772 @@
+import hashlib
+import logging
+from datetime import datetime, timedelta
+from config import Config
+import os
+
+class DatabaseService:
+    """Service for database operations using MS Access or SQLite"""
+    
+    def __init__(self):
+        self.logger = logging.getLogger(__name__)
+        self.use_sqlite = not Config.USE_ACCESS_DB
+        self.connection_string = self._get_connection_string()
+        
+        # Try to use Access first, fallback to SQLite if needed
+        if Config.USE_ACCESS_DB:
+            try:
+                import pyodbc
+                self.use_sqlite = False
+            except ImportError:
+                self.logger.warning("pyodbc not available, falling back to SQLite")
+                self.use_sqlite = True
+    
+    def _get_connection_string(self):
+        """Generate connection string based on database type"""
+        if self.use_sqlite:
+            # SQLite fallback
+            sqlite_path = Config.DATABASE_PATH.replace('.accdb', '.db') if '.accdb' in Config.DATABASE_PATH else '/app/email_monitor.db'
+            return sqlite_path
+        else:
+            # MS Access connection string
+            return f"DRIVER={{Microsoft Access Driver (*.mdb, *.accdb)}};DBQ={Config.DATABASE_PATH};"
+    
+    def get_connection(self):
+        """Get database connection"""
+        try:
+            if self.use_sqlite:
+                import sqlite3
+                conn = sqlite3.connect(self.connection_string)
+                conn.row_factory = sqlite3.Row
+                return conn
+            else:
+                import pyodbc
+                return pyodbc.connect(self.connection_string)
+        except Exception as e:
+            self.logger.error(f"Database connection error: {str(e)}")
+            # Final fallback to SQLite
+            if not self.use_sqlite:
+                self.logger.warning("MS Access connection failed, switching to SQLite")
+                self.use_sqlite = True
+                self.connection_string = self._get_connection_string()
+                return self.get_connection()
+            else:
+                raise
+    
+    def initialize_database(self):
+        """Initialize database tables"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            # Create tables
+            self._create_tables(cursor)
+            
+            # Insert initial admin user
+            self._create_admin_user(cursor)
+            
+            # Insert demo data if no applications exist
+            self._create_initial_data(cursor)
+            
+            conn.commit()
+            conn.close()
+            
+        except Exception as e:
+            self.logger.error(f"Database initialization error: {str(e)}")
+            raise
+    
+    def _create_tables(self, cursor):
+        """Create all required tables"""
+        
+        # Users table
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS users (
+                user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                role TEXT NOT NULL,
+                email TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                is_active INTEGER DEFAULT 1
+            )
+        ''')
+        
+        # Applications table
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS applications (
+                app_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                app_name TEXT NOT NULL,
+                description TEXT,
+                status TEXT DEFAULT 'active',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        
+        # Email fetch configuration table
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS email_fetch_config (
+                config_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sender_email TEXT NOT NULL,
+                subject_pattern TEXT,
+                rule_type TEXT,
+                app_id INTEGER,
+                server_type TEXT DEFAULT 'outlook',
+                username TEXT,
+                password TEXT,
+                is_active INTEGER DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (app_id) REFERENCES applications (app_id)
+            )
+        ''')
+        
+        # Email rules table
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS email_rules (
+                rule_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                rule_name TEXT NOT NULL,
+                keyword_pattern TEXT,
+                rule_logic TEXT,
+                actionable_criteria TEXT,
+                priority_level TEXT DEFAULT 'medium',
+                app_id INTEGER,
+                is_active INTEGER DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (app_id) REFERENCES applications (app_id)
+            )
+        ''')
+        
+        # Extracted emails table
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS extracted_emails (
+                email_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sender TEXT NOT NULL,
+                recipient TEXT,
+                subject TEXT,
+                body TEXT,
+                received_time TIMESTAMP,
+                extracted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                app_id INTEGER,
+                config_id INTEGER,
+                message_id TEXT UNIQUE,
+                FOREIGN KEY (app_id) REFERENCES applications (app_id),
+                FOREIGN KEY (config_id) REFERENCES email_fetch_config (config_id)
+            )
+        ''')
+        
+        # Classified emails table
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS email_classified (
+                classified_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email_id INTEGER NOT NULL,
+                is_actionable INTEGER NOT NULL,
+                priority TEXT DEFAULT 'medium',
+                classification_reason TEXT,
+                rule_id INTEGER,
+                status TEXT DEFAULT 'pending',
+                assigned_to TEXT,
+                action_taken TEXT,
+                action_notes TEXT,
+                action_timestamp TIMESTAMP,
+                classified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (email_id) REFERENCES extracted_emails (email_id),
+                FOREIGN KEY (rule_id) REFERENCES email_rules (rule_id)
+            )
+        ''')
+        
+        # Email actions log table
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS email_actions (
+                action_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email_id INTEGER NOT NULL,
+                action_type TEXT NOT NULL,
+                performed_by TEXT NOT NULL,
+                notes TEXT,
+                performed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (email_id) REFERENCES extracted_emails (email_id)
+            )
+        ''')
+    
+    def _create_admin_user(self, cursor):
+        """Create default admin user"""
+        password_hash = hashlib.sha256('admin123'.encode()).hexdigest()
+        
+        cursor.execute("""
+            INSERT OR IGNORE INTO users (username, password, role, email)
+            VALUES (?, ?, ?, ?)
+        """, ('admin', password_hash, 'admin', 'admin@emailmonitor.com'))
+    
+    def _create_initial_data(self, cursor):
+        """Create initial demo applications"""
+        applications = [
+            ('SystemOne', 'Core system monitoring'),
+            ('Billing Center', 'Billing system alerts'),
+            ('EDM', 'Electronic Document Management'),
+            ('ABLE', 'Application Business Logic Engine'),
+            ('ARDIS', 'Advanced Reporting Data Intelligence System')
+        ]
+        
+        for app_name, description in applications:
+            cursor.execute("""
+                INSERT OR IGNORE INTO applications (app_name, description)
+                VALUES (?, ?)
+            """, (app_name, description))
+    
+    def authenticate_user(self, username, password):
+        """Authenticate user login"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            password_hash = hashlib.sha256(password.encode()).hexdigest()
+            
+            if self.use_sqlite:
+                cursor.execute("""
+                    SELECT user_id, username, role, email
+                    FROM users 
+                    WHERE username = ? AND password = ? AND is_active = 1
+                """, (username, password_hash))
+                row = cursor.fetchone()
+                conn.close()
+                
+                if row:
+                    return {
+                        'user_id': row[0],
+                        'username': row[1],
+                        'role': row[2],
+                        'email': row[3]
+                    }
+            else:
+                cursor.execute("""
+                    SELECT user_id, username, role, email
+                    FROM users 
+                    WHERE username = ? AND password = ? AND is_active = 1
+                """, (username, password_hash))
+                row = cursor.fetchone()
+                conn.close()
+                
+                if row:
+                    return {
+                        'user_id': row.user_id,
+                        'username': row.username,
+                        'role': row.role,
+                        'email': row.email
+                    }
+            
+            return None
+            
+        except Exception as e:
+            self.logger.error(f"Authentication error: {str(e)}")
+            return None
+    
+    def get_user_by_id(self, user_id):
+        """Get user by ID"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            cursor.execute("""
+                SELECT user_id, username, role, email
+                FROM users 
+                WHERE user_id = ? AND is_active = 1
+            """, (user_id,))
+            
+            row = cursor.fetchone()
+            conn.close()
+            
+            if row:
+                if self.use_sqlite:
+                    return {
+                        'user_id': row[0],
+                        'username': row[1],
+                        'role': row[2],
+                        'email': row[3]
+                    }
+                else:
+                    return {
+                        'user_id': row.user_id,
+                        'username': row.username,
+                        'role': row.role,
+                        'email': row.email
+                    }
+            return None
+            
+        except Exception as e:
+            self.logger.error(f"Get user error: {str(e)}")
+            return None
+    
+    def get_dashboard_stats(self):
+        """Get dashboard statistics"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            # Get total applications
+            cursor.execute("SELECT COUNT(*) FROM applications WHERE status = 'active'")
+            total_apps = cursor.fetchone()[0]
+            
+            # Get actionable emails count
+            cursor.execute("""
+                SELECT COUNT(*) FROM email_classified 
+                WHERE is_actionable = 1 AND status IN ('pending', 'in_progress')
+            """)
+            actionable_emails = cursor.fetchone()[0]
+            
+            # Get non-actionable emails count
+            cursor.execute("""
+                SELECT COUNT(*) FROM email_classified 
+                WHERE is_actionable = 0
+            """)
+            non_actionable_emails = cursor.fetchone()[0]
+            
+            # Mock application errors for now
+            app_errors = 3
+            
+            conn.close()
+            
+            return {
+                'total_applications': total_apps,
+                'total_actionable_emails': actionable_emails,
+                'total_non_actionable_emails': non_actionable_emails,
+                'application_errors': app_errors,
+                'last_refresh': datetime.now()
+            }
+            
+        except Exception as e:
+            self.logger.error(f"Dashboard stats error: {str(e)}")
+            return {
+                'total_applications': 0,
+                'total_actionable_emails': 0,
+                'total_non_actionable_emails': 0,
+                'application_errors': 0,
+                'last_refresh': datetime.now()
+            }
+    
+    def get_applications_summary(self):
+        """Get applications with email counts"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            cursor.execute("""
+                SELECT 
+                    a.app_id,
+                    a.app_name,
+                    a.description,
+                    COUNT(CASE WHEN ec.is_actionable = 1 THEN 1 END) as actionable_count,
+                    COUNT(CASE WHEN ec.is_actionable = 0 THEN 1 END) as non_actionable_count,
+                    CASE 
+                        WHEN COUNT(CASE WHEN ec.is_actionable = 1 THEN 1 END) > 20 THEN 'red'
+                        WHEN COUNT(CASE WHEN ec.is_actionable = 1 THEN 1 END) > 10 THEN 'yellow'
+                        ELSE 'green'
+                    END as status
+                FROM applications a
+                LEFT JOIN extracted_emails ee ON a.app_id = ee.app_id
+                LEFT JOIN email_classified ec ON ee.email_id = ec.email_id
+                WHERE a.status = 'active'
+                GROUP BY a.app_id, a.app_name, a.description
+                ORDER BY a.app_name
+            """)
+            
+            applications = []
+            for row in cursor.fetchall():
+                if self.use_sqlite:
+                    applications.append({
+                        'app_id': row[0],
+                        'app_name': row[1],
+                        'description': row[2],
+                        'actionable_count': row[3] or 0,
+                        'non_actionable_count': row[4] or 0,
+                        'status': row[5]
+                    })
+                else:
+                    applications.append({
+                        'app_id': row.app_id,
+                        'app_name': row.app_name,
+                        'description': row.description,
+                        'actionable_count': row.actionable_count or 0,
+                        'non_actionable_count': row.non_actionable_count or 0,
+                        'status': row.status
+                    })
+            
+            conn.close()
+            return applications
+            
+        except Exception as e:
+            self.logger.error(f"Applications summary error: {str(e)}")
+            return []
+    
+    def initialize_demo_data(self):
+        """Initialize comprehensive demo data"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            # Add more applications
+            applications_data = [
+                ('SystemOne', 'Core system monitoring'),
+                ('Billing Center', 'Billing system alerts'),
+                ('EDM', 'Electronic Document Management'),
+                ('ABLE', 'Application Business Logic Engine'),
+                ('ARDIS', 'Advanced Reporting Data Intelligence System'),
+                ('BIRST', 'Business Intelligence Reporting System Tool'),
+                ('Converge', 'Data convergence platform'),
+                ('DOCSNET', 'Document network system'),
+                ('LAMS', 'Legal Asset Management System'),
+                ('Report Manager', 'Central reporting hub'),
+                ('MLP', 'Multi-Layer Platform'),
+                ('STARS', 'Strategic Technology and Reporting System'),
+                ('EDP', 'Enterprise Data Platform'),
+                ('Customer Support', 'Customer support ticketing'),
+                ('Admin Dashboard', 'Administrative dashboard')
+            ]
+            
+            app_count = 0
+            for app_name, description in applications_data:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO applications (app_name, description)
+                    VALUES (?, ?)
+                """, (app_name, description))
+                if cursor.rowcount > 0:
+                    app_count += 1
+            
+            # Generate demo emails and classifications
+            import random
+            email_count = 0
+            
+            for i, (app_name, _) in enumerate(applications_data, 1):
+                for j in range(random.randint(5, 25)):
+                    # Insert demo email
+                    cursor.execute("""
+                        INSERT INTO extracted_emails 
+                        (sender, subject, body, received_time, app_id, message_id)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (
+                        f"alerts@{app_name.lower().replace(' ', '')}.com",
+                        f"Alert: {app_name} System Status",
+                        f"Sample email body for {app_name} monitoring alert #{j+1}",
+                        datetime.now() - timedelta(hours=random.randint(1, 168)),  # Last 7 days
+                        i,
+                        f"msg_{i}_{j}_{random.randint(1000, 9999)}"
+                    ))
+                    
+                    email_id = cursor.lastrowid
+                    
+                    # Classify the email
+                    is_actionable = random.choice([0, 0, 1]) if random.random() > 0.4 else 0  # 60% actionable
+                    priority = random.choice(['low', 'medium', 'high', 'critical']) if is_actionable else 'low'
+                    
+                    cursor.execute("""
+                        INSERT INTO email_classified 
+                        (email_id, is_actionable, priority, classification_reason, status)
+                        VALUES (?, ?, ?, ?, ?)
+                    """, (
+                        email_id,
+                        is_actionable,
+                        priority,
+                        f"Classified based on {app_name} monitoring rules",
+                        random.choice(['pending', 'in_progress', 'resolved'])
+                    ))
+                    
+                    email_count += 1
+            
+            conn.commit()
+            conn.close()
+            
+            return {
+                'applications': app_count,
+                'emails': email_count
+            }
+            
+        except Exception as e:
+            self.logger.error(f"Demo data initialization error: {str(e)}")
+            raise
+    
+    def get_applications_detailed(self):
+        """Get detailed applications list"""
+        return self.get_applications_summary()
+    
+    def get_application_by_id(self, app_id):
+        """Get application by ID"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            cursor.execute("""
+                SELECT app_id, app_name, description, status, created_at
+                FROM applications 
+                WHERE app_id = ?
+            """, (app_id,))
+            
+            row = cursor.fetchone()
+            conn.close()
+            
+            if row:
+                if self.use_sqlite:
+                    return {
+                        'app_id': row[0],
+                        'app_name': row[1],
+                        'description': row[2],
+                        'status': row[3],
+                        'created_at': row[4]
+                    }
+                else:
+                    return {
+                        'app_id': row.app_id,
+                        'app_name': row.app_name,
+                        'description': row.description,
+                        'status': row.status,
+                        'created_at': row.created_at
+                    }
+            return None
+            
+        except Exception as e:
+            self.logger.error(f"Get application error: {str(e)}")
+            return None
+    
+    def get_emails_by_application(self, app_id):
+        """Get emails for specific application"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            cursor.execute("""
+                SELECT 
+                    ee.email_id, ee.sender, ee.subject, ee.body, ee.received_time,
+                    ec.is_actionable, ec.priority, ec.status, ec.classification_reason
+                FROM extracted_emails ee
+                LEFT JOIN email_classified ec ON ee.email_id = ec.email_id
+                WHERE ee.app_id = ?
+                ORDER BY ee.received_time DESC
+                LIMIT 50
+            """, (app_id,))
+            
+            emails = []
+            for row in cursor.fetchall():
+                if self.use_sqlite:
+                    emails.append({
+                        'email_id': row[0],
+                        'sender': row[1],
+                        'subject': row[2],
+                        'body': row[3],
+                        'received_time': row[4],
+                        'is_actionable': row[5],
+                        'priority': row[6] or 'medium',
+                        'status': row[7] or 'pending',
+                        'classification_reason': row[8]
+                    })
+                else:
+                    emails.append({
+                        'email_id': row[0],
+                        'sender': row[1],
+                        'subject': row[2],
+                        'body': row[3],
+                        'received_time': row[4],
+                        'is_actionable': row[5],
+                        'priority': row[6] or 'medium',
+                        'status': row[7] or 'pending',
+                        'classification_reason': row[8]
+                    })
+            
+            conn.close()
+            return emails
+            
+        except Exception as e:
+            self.logger.error(f"Get emails by application error: {str(e)}")
+            return []
+    
+    def get_emails_filtered(self, status_filter='all', priority_filter='all', search_term=''):
+        """Get filtered emails"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            query = """
+                SELECT 
+                    ee.email_id, ee.sender, ee.subject, ee.body, ee.received_time,
+                    ec.is_actionable, ec.priority, ec.status, ec.classification_reason,
+                    a.app_name
+                FROM extracted_emails ee
+                LEFT JOIN email_classified ec ON ee.email_id = ec.email_id
+                LEFT JOIN applications a ON ee.app_id = a.app_id
+                WHERE 1=1
+            """
+            
+            params = []
+            
+            if status_filter == 'actionable':
+                query += " AND ec.is_actionable = 1"
+            elif status_filter == 'non-actionable':
+                query += " AND ec.is_actionable = 0"
+            elif status_filter in ['pending', 'in_progress', 'resolved']:
+                query += " AND ec.status = ?"
+                params.append(status_filter)
+            
+            if priority_filter != 'all':
+                query += " AND ec.priority = ?"
+                params.append(priority_filter)
+            
+            if search_term:
+                query += " AND (ee.subject LIKE ? OR ee.sender LIKE ? OR a.app_name LIKE ?)"
+                search_pattern = f"%{search_term}%"
+                params.extend([search_pattern, search_pattern, search_pattern])
+            
+            query += " ORDER BY ee.received_time DESC LIMIT 100"
+            
+            cursor.execute(query, params)
+            
+            emails = []
+            for row in cursor.fetchall():
+                if self.use_sqlite:
+                    emails.append({
+                        'email_id': row[0],
+                        'sender': row[1],
+                        'subject': row[2],
+                        'body': row[3],
+                        'received_time': row[4],
+                        'is_actionable': row[5],
+                        'priority': row[6] or 'medium',
+                        'status': row[7] or 'pending',
+                        'classification_reason': row[8],
+                        'app_name': row[9]
+                    })
+                else:
+                    emails.append({
+                        'email_id': row[0],
+                        'sender': row[1],
+                        'subject': row[2],
+                        'body': row[3],
+                        'received_time': row[4],
+                        'is_actionable': row[5],
+                        'priority': row[6] or 'medium',
+                        'status': row[7] or 'pending',
+                        'classification_reason': row[8],
+                        'app_name': row[9]
+                    })
+            
+            conn.close()
+            return emails
+            
+        except Exception as e:
+            self.logger.error(f"Get filtered emails error: {str(e)}")
+            return []
+    
+    def get_email_by_id(self, email_id):
+        """Get email by ID"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            cursor.execute("""
+                SELECT 
+                    ee.email_id, ee.sender, ee.subject, ee.body, ee.received_time,
+                    ec.is_actionable, ec.priority, ec.status, ec.classification_reason,
+                    a.app_name
+                FROM extracted_emails ee
+                LEFT JOIN email_classified ec ON ee.email_id = ec.email_id
+                LEFT JOIN applications a ON ee.app_id = a.app_id
+                WHERE ee.email_id = ?
+            """, (email_id,))
+            
+            row = cursor.fetchone()
+            conn.close()
+            
+            if row:
+                if self.use_sqlite:
+                    return {
+                        'email_id': row[0],
+                        'sender': row[1],
+                        'subject': row[2],
+                        'body': row[3],
+                        'received_time': row[4],
+                        'is_actionable': row[5],
+                        'priority': row[6] or 'medium',
+                        'status': row[7] or 'pending',
+                        'classification_reason': row[8],
+                        'app_name': row[9]
+                    }
+                else:
+                    return {
+                        'email_id': row[0],
+                        'sender': row[1],
+                        'subject': row[2],
+                        'body': row[3],
+                        'received_time': row[4],
+                        'is_actionable': row[5],
+                        'priority': row[6] or 'medium',
+                        'status': row[7] or 'pending',
+                        'classification_reason': row[8],
+                        'app_name': row[9]
+                    }
+            return None
+            
+        except Exception as e:
+            self.logger.error(f"Get email by ID error: {str(e)}")
+            return None
+    
+    def update_email_status(self, email_id, action, username, notes=''):
+        """Update email status with action"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            # Update email classification status
+            cursor.execute("""
+                UPDATE email_classified 
+                SET status = ?, assigned_to = ?, action_taken = ?, action_notes = ?, action_timestamp = ?
+                WHERE email_id = ?
+            """, (action, username, action, notes, datetime.now(), email_id))
+            
+            # Log the action
+            cursor.execute("""
+                INSERT INTO email_actions (email_id, action_type, performed_by, notes)
+                VALUES (?, ?, ?, ?)
+            """, (email_id, action, username, notes))
+            
+            conn.commit()
+            conn.close()
+            
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"Update email status error: {str(e)}")
+            return False
+    
+    def get_all_users(self):
+        """Get all users"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            
+            cursor.execute("""
+                SELECT user_id, username, role, email, created_at, is_active
+                FROM users 
+                ORDER BY created_at DESC
+            """)
+            
+            users = []
+            for row in cursor.fetchall():
+                if self.use_sqlite:
+                    users.append({
+                        'user_id': row[0],
+                        'username': row[1],
+                        'role': row[2],
+                        'email': row[3],
+                        'created_at': row[4],
+                        'is_active': row[5]
+                    })
+                else:
+                    users.append({
+                        'user_id': row.user_id,
+                        'username': row.username,
+                        'role': row.role,
+                        'email': row.email,
+                        'created_at': row.created_at,
+                        'is_active': row.is_active
+                    })
+            
+            conn.close()
+            return users
+            
+        except Exception as e:
+            self.logger.error(f"Get all users error: {str(e)}")
+            return []

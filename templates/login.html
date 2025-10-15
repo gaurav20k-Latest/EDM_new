@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block title %}Login - Email Monitor{% endblock %}
+
+{% block login_content %}
+<div class="min-h-screen bg-gradient-to-br from-indigo-600 via-purple-600 to-blue-800 flex items-center justify-center p-4">
+    <div class="max-w-md w-full">
+        <!-- Login Card -->
+        <div class="bg-white rounded-2xl shadow-2xl p-8">
+            <!-- Header -->
+            <div class="text-center mb-8">
+                <div class="mx-auto w-20 h-20 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center mb-4">
+                    <i class="fas fa-envelope-open text-white text-2xl"></i>
+                </div>
+                <h1 class="text-3xl font-bold text-slate-900 mb-2">Email Monitor</h1>
+                <p class="text-slate-600">Sign in to access the monitoring dashboard</p>
+            </div>
+            
+            <!-- Login Form -->
+            <form method="POST" class="space-y-6">
+                <!-- Username Field -->
+                <div>
+                    <label for="username" class="block text-sm font-medium text-slate-700 mb-2">Username</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="fas fa-user text-slate-400"></i>
+                        </div>
+                        <input 
+                            type="text" 
+                            id="username" 
+                            name="username" 
+                            required
+                            class="block w-full pl-10 pr-3 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                            placeholder="Enter your username"
+                        >
+                    </div>
+                </div>
+                
+                <!-- Password Field -->
+                <div>
+                    <label for="password" class="block text-sm font-medium text-slate-700 mb-2">Password</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="fas fa-lock text-slate-400"></i>
+                        </div>
+                        <input 
+                            type="password" 
+                            id="password" 
+                            name="password" 
+                            required
+                            class="block w-full pl-10 pr-10 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                            placeholder="Enter your password"
+                        >
+                        <button 
+                            type="button" 
+                            id="password-toggle"
+                            class="absolute inset-y-0 right-0 pr-3 flex items-center"
+                        >
+                            <i class="fas fa-eye text-slate-400 hover:text-slate-600 transition-colors" id="password-icon"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Submit Button -->
+                <button 
+                    type="submit" 
+                    class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 px-4 rounded-lg font-medium hover:from-blue-700 hover:to-indigo-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 transform hover:scale-105"
+                >
+                    <i class="fas fa-sign-in-alt mr-2"></i>
+                    Sign In
+                </button>
+            </form>
+            
+            <!-- Demo Credentials -->
+            <div class="mt-8 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                <h4 class="font-medium text-blue-800 mb-2 flex items-center">
+                    <i class="fas fa-info-circle mr-2"></i>
+                    Demo Credentials
+                </h4>
+                <div class="text-sm text-blue-700 space-y-1">
+                    <div><strong>Username:</strong> admin</div>
+                    <div><strong>Password:</strong> admin123</div>
+                    <div class="text-xs mt-2 text-blue-600">
+                        <i class="fas fa-shield-alt mr-1"></i>
+                        Admin role with full access to all features
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Footer -->
+            <div class="mt-6 text-center text-sm text-slate-500">
+                <i class="fas fa-lock mr-1"></i>
+                Secure access to email monitoring system
+            </div>
+        </div>
+        
+        <!-- Features Preview -->
+        <div class="mt-8 text-center">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-white">
+                <div class="glass-effect rounded-lg p-4">
+                    <i class="fas fa-tachometer-alt text-2xl mb-2 text-blue-300"></i>
+                    <div class="font-medium">Real-time Dashboard</div>
+                    <div class="text-sm text-slate-300">Monitor all applications</div>
+                </div>
+                <div class="glass-effect rounded-lg p-4">
+                    <i class="fas fa-robot text-2xl mb-2 text-green-300"></i>
+                    <div class="font-medium">Smart Classification</div>
+                    <div class="text-sm text-slate-300">AI-powered email analysis</div>
+                </div>
+                <div class="glass-effect rounded-lg p-4">
+                    <i class="fas fa-users text-2xl mb-2 text-purple-300"></i>
+                    <div class="font-medium">Team Management</div>
+                    <div class="text-sm text-slate-300">Role-based access control</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Password visibility toggle
+    document.getElementById('password-toggle').addEventListener('click', function() {
+        const passwordField = document.getElementById('password');
+        const passwordIcon = document.getElementById('password-icon');
+        
+        if (passwordField.type === 'password') {
+            passwordField.type = 'text';
+            passwordIcon.classList.remove('fa-eye');
+            passwordIcon.classList.add('fa-eye-slash');
+        } else {
+            passwordField.type = 'password';
+            passwordIcon.classList.remove('fa-eye-slash');
+            passwordIcon.classList.add('fa-eye');
+        }
+    });
+    
+    // Auto-fill demo credentials on click
+    document.querySelector('.bg-blue-50').addEventListener('click', function() {
+        document.getElementById('username').value = 'admin';
+        document.getElementById('password').value = 'admin123';
+    });
+</script>
+{% endblock %}
