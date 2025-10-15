@@ -1,3 +1,4 @@
+import pyodbc
 import hashlib
 import logging
 from datetime import datetime, timedelta
@@ -5,21 +6,15 @@ from config import Config
 import os
 
 class DatabaseService:
-    """Service for database operations using MS Access or SQLite"""
+    """Service for database operations using MS Access"""
     
     def __init__(self):
         self.logger = logging.getLogger(__name__)
-        self.use_sqlite = not Config.USE_ACCESS_DB
+        self.use_sqlite = False  # Always use MS Access
         self.connection_string = self._get_connection_string()
         
-        # Try to use Access first, fallback to SQLite if needed
-        if Config.USE_ACCESS_DB:
-            try:
-                import pyodbc
-                self.use_sqlite = False
-            except ImportError:
-                self.logger.warning("pyodbc not available, falling back to SQLite")
-                self.use_sqlite = True
+        # Ensure database directory exists
+        self._ensure_database_directory()
     
     def _get_connection_string(self):
         """Generate connection string based on database type"""
