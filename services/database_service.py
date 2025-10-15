@@ -366,13 +366,10 @@ class DatabaseService:
                     a.app_id,
                     a.app_name,
                     a.description,
-                    COUNT(CASE WHEN ec.is_actionable = 1 THEN 1 END) as actionable_count,
-                    COUNT(CASE WHEN ec.is_actionable = 0 THEN 1 END) as non_actionable_count,
-                    CASE 
-                        WHEN COUNT(CASE WHEN ec.is_actionable = 1 THEN 1 END) > 20 THEN 'red'
-                        WHEN COUNT(CASE WHEN ec.is_actionable = 1 THEN 1 END) > 10 THEN 'yellow'
-                        ELSE 'green'
-                    END as status
+                    COUNT(IIF(ec.is_actionable = True, 1, NULL)) as actionable_count,
+                    COUNT(IIF(ec.is_actionable = False, 1, NULL)) as non_actionable_count,
+                    IIF(COUNT(IIF(ec.is_actionable = True, 1, NULL)) > 20, 'red',
+                        IIF(COUNT(IIF(ec.is_actionable = True, 1, NULL)) > 10, 'yellow', 'green')) as status
                 FROM applications a
                 LEFT JOIN extracted_emails ee ON a.app_id = ee.app_id
                 LEFT JOIN email_classified ec ON ee.email_id = ec.email_id
@@ -383,24 +380,14 @@ class DatabaseService:
             
             applications = []
             for row in cursor.fetchall():
-                if self.use_sqlite:
-                    applications.append({
-                        'app_id': row[0],
-                        'app_name': row[1],
-                        'description': row[2],
-                        'actionable_count': row[3] or 0,
-                        'non_actionable_count': row[4] or 0,
-                        'status': row[5]
-                    })
-                else:
-                    applications.append({
-                        'app_id': row.app_id,
-                        'app_name': row.app_name,
-                        'description': row.description,
-                        'actionable_count': row.actionable_count or 0,
-                        'non_actionable_count': row.non_actionable_count or 0,
-                        'status': row.status
-                    })
+                applications.append({
+                    'app_id': row.app_id,
+                    'app_name': row.app_name,
+                    'description': row.description,
+                    'actionable_count': row.actionable_count or 0,
+                    'non_actionable_count': row.non_actionable_count or 0,
+                    'status': row.status
+                })
             
             conn.close()
             return applications
