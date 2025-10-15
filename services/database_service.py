@@ -94,99 +94,118 @@ class DatabaseService:
                 pass  # Index might already exist
         
         # Applications table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS applications (
-                app_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                app_name TEXT NOT NULL,
-                description TEXT,
-                status TEXT DEFAULT 'active',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
+        if 'applications' not in existing_tables:
+            cursor.execute('''
+                CREATE TABLE applications (
+                    app_id AUTOINCREMENT PRIMARY KEY,
+                    app_name TEXT(100) NOT NULL,
+                    description TEXT(255),
+                    status TEXT(20) DEFAULT 'active',
+                    created_at DATETIME DEFAULT Now()
+                )
+            ''')
         
         # Email fetch configuration table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS email_fetch_config (
-                config_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                sender_email TEXT NOT NULL,
-                subject_pattern TEXT,
-                rule_type TEXT,
-                app_id INTEGER,
-                server_type TEXT DEFAULT 'outlook',
-                username TEXT,
-                password TEXT,
-                is_active INTEGER DEFAULT 1,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (app_id) REFERENCES applications (app_id)
-            )
-        ''')
+        if 'email_fetch_config' not in existing_tables:
+            cursor.execute('''
+                CREATE TABLE email_fetch_config (
+                    config_id AUTOINCREMENT PRIMARY KEY,
+                    sender_email TEXT(100) NOT NULL,
+                    subject_pattern TEXT(255),
+                    rule_type TEXT(50),
+                    app_id LONG,
+                    server_type TEXT(50) DEFAULT 'outlook',
+                    username TEXT(100),
+                    password TEXT(255),
+                    is_active YESNO DEFAULT True,
+                    created_at DATETIME DEFAULT Now()
+                )
+            ''')
         
         # Email rules table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS email_rules (
-                rule_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                rule_name TEXT NOT NULL,
-                keyword_pattern TEXT,
-                rule_logic TEXT,
-                actionable_criteria TEXT,
-                priority_level TEXT DEFAULT 'medium',
-                app_id INTEGER,
-                is_active INTEGER DEFAULT 1,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (app_id) REFERENCES applications (app_id)
-            )
-        ''')
+        if 'email_rules' not in existing_tables:
+            cursor.execute('''
+                CREATE TABLE email_rules (
+                    rule_id AUTOINCREMENT PRIMARY KEY,
+                    rule_name TEXT(100) NOT NULL,
+                    keyword_pattern TEXT(500),
+                    rule_logic TEXT(100),
+                    actionable_criteria TEXT(255),
+                    priority_level TEXT(20) DEFAULT 'medium',
+                    app_id LONG,
+                    is_active YESNO DEFAULT True,
+                    created_at DATETIME DEFAULT Now()
+                )
+            ''')
         
         # Extracted emails table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS extracted_emails (
-                email_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                sender TEXT NOT NULL,
-                recipient TEXT,
-                subject TEXT,
-                body TEXT,
-                received_time TIMESTAMP,
-                extracted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                app_id INTEGER,
-                config_id INTEGER,
-                message_id TEXT UNIQUE,
-                FOREIGN KEY (app_id) REFERENCES applications (app_id),
-                FOREIGN KEY (config_id) REFERENCES email_fetch_config (config_id)
-            )
-        ''')
+        if 'extracted_emails' not in existing_tables:
+            cursor.execute('''
+                CREATE TABLE extracted_emails (
+                    email_id AUTOINCREMENT PRIMARY KEY,
+                    sender TEXT(100) NOT NULL,
+                    recipient TEXT(100),
+                    subject TEXT(255),
+                    body MEMO,
+                    received_time DATETIME,
+                    extracted_at DATETIME DEFAULT Now(),
+                    app_id LONG,
+                    config_id LONG,
+                    message_id TEXT(255)
+                )
+            ''')
+            
+            # Create index for message_id
+            try:
+                cursor.execute('CREATE UNIQUE INDEX idx_message_id ON extracted_emails (message_id)')
+            except:
+                pass
         
         # Classified emails table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS email_classified (
-                classified_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                email_id INTEGER NOT NULL,
-                is_actionable INTEGER NOT NULL,
-                priority TEXT DEFAULT 'medium',
-                classification_reason TEXT,
-                rule_id INTEGER,
-                status TEXT DEFAULT 'pending',
-                assigned_to TEXT,
-                action_taken TEXT,
-                action_notes TEXT,
-                action_timestamp TIMESTAMP,
-                classified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (email_id) REFERENCES extracted_emails (email_id),
-                FOREIGN KEY (rule_id) REFERENCES email_rules (rule_id)
-            )
-        ''')
+        if 'email_classified' not in existing_tables:
+            cursor.execute('''
+                CREATE TABLE email_classified (
+                    classified_id AUTOINCREMENT PRIMARY KEY,
+                    email_id LONG NOT NULL,
+                    is_actionable YESNO NOT NULL,
+                    priority TEXT(20) DEFAULT 'medium',
+                    classification_reason TEXT(500),
+                    rule_id LONG,
+                    status TEXT(20) DEFAULT 'pending',
+                    assigned_to TEXT(50),
+                    action_taken TEXT(100),
+                    action_notes MEMO,
+                    action_timestamp DATETIME,
+                    classified_at DATETIME DEFAULT Now()
+                )
+            ''')
         
         # Email actions log table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS email_actions (
-                action_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                email_id INTEGER NOT NULL,
-                action_type TEXT NOT NULL,
-                performed_by TEXT NOT NULL,
-                notes TEXT,
-                performed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (email_id) REFERENCES extracted_emails (email_id)
-            )
-        ''')
+        if 'email_actions' not in existing_tables:
+            cursor.execute('''
+                CREATE TABLE email_actions (
+                    action_id AUTOINCREMENT PRIMARY KEY,
+                    email_id LONG NOT NULL,
+                    action_type TEXT(50) NOT NULL,
+                    performed_by TEXT(50) NOT NULL,
+                    notes MEMO,
+                    performed_at DATETIME DEFAULT Now()
+                )
+            ''')
+    
+    def _get_existing_tables(self, cursor):
+        """Get list of existing tables in MS Access database"""
+        try:
+            cursor.execute("""
+                SELECT MSysObjects.Name 
+                FROM MSysObjects 
+                WHERE MSysObjects.Type=1 AND MSysObjects.Flags=0
+            """)
+            tables = [row[0] for row in cursor.fetchall()]
+            return tables
+        except:
+            # If we can't query system tables, assume no tables exist
+            return []
     
     def _create_admin_user(self, cursor):
         """Create default admin user"""
