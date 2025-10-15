@@ -258,38 +258,21 @@ class DatabaseService:
             
             password_hash = hashlib.sha256(password.encode()).hexdigest()
             
-            if self.use_sqlite:
-                cursor.execute("""
-                    SELECT user_id, username, role, email
-                    FROM users 
-                    WHERE username = ? AND password = ? AND is_active = 1
-                """, (username, password_hash))
-                row = cursor.fetchone()
-                conn.close()
-                
-                if row:
-                    return {
-                        'user_id': row[0],
-                        'username': row[1],
-                        'role': row[2],
-                        'email': row[3]
-                    }
-            else:
-                cursor.execute("""
-                    SELECT user_id, username, role, email
-                    FROM users 
-                    WHERE username = ? AND password = ? AND is_active = 1
-                """, (username, password_hash))
-                row = cursor.fetchone()
-                conn.close()
-                
-                if row:
-                    return {
-                        'user_id': row.user_id,
-                        'username': row.username,
-                        'role': row.role,
-                        'email': row.email
-                    }
+            cursor.execute("""
+                SELECT user_id, username, role, email
+                FROM users 
+                WHERE username = ? AND password = ? AND is_active = True
+            """, (username, password_hash))
+            row = cursor.fetchone()
+            conn.close()
+            
+            if row:
+                return {
+                    'user_id': row.user_id,
+                    'username': row.username,
+                    'role': row.role,
+                    'email': row.email
+                }
             
             return None
             
