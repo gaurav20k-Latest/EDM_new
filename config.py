@@ -4,9 +4,9 @@ from datetime import timedelta
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY') or 'your-secret-key-here-change-in-production'
     
-    # Database Configuration
+    # Database Configuration - MS Access Primary
     DATABASE_PATH = os.environ.get('DATABASE_PATH') or r'C:\email_monitor\email_monitor.accdb'
-    USE_ACCESS_DB = os.environ.get('USE_ACCESS_DB', 'True').lower() == 'true'
+    USE_ACCESS_DB = True  # Always use MS Access by default
     
     # Email Configuration
     EMAIL_FETCH_INTERVAL = 15  # minutes
