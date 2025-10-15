@@ -16,37 +16,34 @@ class DatabaseService:
         # Ensure database directory exists
         self._ensure_database_directory()
     
+    def _ensure_database_directory(self):
+        """Create database directory if it doesn't exist"""
+        db_dir = os.path.dirname(Config.DATABASE_PATH)
+        if not os.path.exists(db_dir):
+            try:
+                os.makedirs(db_dir, exist_ok=True)
+                self.logger.info(f"Created database directory: {db_dir}")
+            except Exception as e:
+                self.logger.error(f"Failed to create directory {db_dir}: {e}")
+    
     def _get_connection_string(self):
-        """Generate connection string based on database type"""
-        if self.use_sqlite:
-            # SQLite fallback
-            sqlite_path = Config.DATABASE_PATH.replace('.accdb', '.db') if '.accdb' in Config.DATABASE_PATH else '/app/email_monitor.db'
-            return sqlite_path
-        else:
-            # MS Access connection string
-            return f"DRIVER={{Microsoft Access Driver (*.mdb, *.accdb)}};DBQ={Config.DATABASE_PATH};"
+        """Generate MS Access connection string"""
+        return f"DRIVER={{Microsoft Access Driver (*.mdb, *.accdb)}};DBQ={Config.DATABASE_PATH};"
     
     def get_connection(self):
-        """Get database connection"""
+        """Get MS Access database connection"""
         try:
-            if self.use_sqlite:
-                import sqlite3
-                conn = sqlite3.connect(self.connection_string)
-                conn.row_factory = sqlite3.Row
-                return conn
-            else:
-                import pyodbc
-                return pyodbc.connect(self.connection_string)
+            return pyodbc.connect(self.connection_string)
         except Exception as e:
-            self.logger.error(f"Database connection error: {str(e)}")
-            # Final fallback to SQLite
-            if not self.use_sqlite:
-                self.logger.warning("MS Access connection failed, switching to SQLite")
-                self.use_sqlite = True
-                self.connection_string = self._get_connection_string()
-                return self.get_connection()
-            else:
-                raise
+            self.logger.error(f"MS Access connection error: {str(e)}")
+            error_msg = f"Failed to connect to MS Access database: {str(e)}"
+            
+            if "driver" in str(e).lower():
+                error_msg += "\n\nPlease install Microsoft Access Database Engine:"
+                error_msg += "\n- Download: https://www.microsoft.com/en-us/download/details.aspx?id=54920"
+                error_msg += "\n- Install the version matching your Python (32-bit or 64-bit)"
+                
+            raise ConnectionError(error_msg)
     
     def initialize_database(self):
         """Initialize database tables"""
