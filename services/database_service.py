@@ -238,10 +238,17 @@ class DatabaseService:
         ]
         
         for app_name, description in applications:
-            cursor.execute("""
-                INSERT OR IGNORE INTO applications (app_name, description)
-                VALUES (?, ?)
-            """, (app_name, description))
+            try:
+                # Check if application already exists
+                cursor.execute("SELECT COUNT(*) FROM applications WHERE app_name = ?", (app_name,))
+                if cursor.fetchone()[0] == 0:
+                    cursor.execute("""
+                        INSERT INTO applications (app_name, description)
+                        VALUES (?, ?)
+                    """, (app_name, description))
+            except Exception as e:
+                self.logger.error(f"Failed to create application {app_name}: {e}")
+                continue
     
     def authenticate_user(self, username, password):
         """Authenticate user login"""
