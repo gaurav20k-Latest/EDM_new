@@ -4,31 +4,10 @@ from datetime import datetime, timedelta
 import json
 import os
 from config import Config
-try:
-    from services.email_service import EmailService
-    from services.classification_service import ClassificationService
-    from services.scheduler_service import SchedulerService
-    from services.database_service import DatabaseService
-except ImportError as e:
-    print(f"Import error: {e}")
-    print("Creating minimal services for testing...")
-    
-    class DatabaseService:
-        def initialize_database(self): pass
-        def get_dashboard_stats(self): return {'total_applications': 0, 'total_actionable_emails': 0, 'total_non_actionable_emails': 0, 'application_errors': 0, 'last_refresh': datetime.now()}
-        def get_applications_summary(self): return []
-        def authenticate_user(self, u, p): return {'user_id': '1', 'username': u, 'role': 'admin', 'email': 'admin@test.com'} if u == 'admin' and p == 'admin123' else None
-        def get_user_by_id(self, uid): return {'user_id': uid, 'username': 'admin', 'role': 'admin', 'email': 'admin@test.com'}
-    
-    class EmailService:
-        def __init__(self): pass
-    
-    class ClassificationService:
-        def __init__(self): pass
-        
-    class SchedulerService:
-        def __init__(self, e, c): pass
-        def start(self): pass
+from services.email_service import EmailService
+from services.classification_service import ClassificationService
+from services.scheduler_service import SchedulerService
+from services.database_service import DatabaseService
 import logging
 from logging.handlers import RotatingFileHandler
 
