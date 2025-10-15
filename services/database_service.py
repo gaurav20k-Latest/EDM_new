@@ -289,27 +289,19 @@ class DatabaseService:
             cursor.execute("""
                 SELECT user_id, username, role, email
                 FROM users 
-                WHERE user_id = ? AND is_active = 1
+                WHERE user_id = ? AND is_active = True
             """, (user_id,))
             
             row = cursor.fetchone()
             conn.close()
             
             if row:
-                if self.use_sqlite:
-                    return {
-                        'user_id': row[0],
-                        'username': row[1],
-                        'role': row[2],
-                        'email': row[3]
-                    }
-                else:
-                    return {
-                        'user_id': row.user_id,
-                        'username': row.username,
-                        'role': row.role,
-                        'email': row.email
-                    }
+                return {
+                    'user_id': row.user_id,
+                    'username': row.username,
+                    'role': row.role,
+                    'email': row.email
+                }
             return None
             
         except Exception as e:
