@@ -48,7 +48,7 @@ def test_database_connection():
         if tables:
             print("   Tables:")
             for table in tables:
-                table_name = table[0] if db.use_sqlite else table[0]
+                table_name = table[0]
                 print(f"   - {table_name}")
         
         conn.close()
