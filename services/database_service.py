@@ -209,12 +209,23 @@ class DatabaseService:
     
     def _create_admin_user(self, cursor):
         """Create default admin user"""
-        password_hash = hashlib.sha256('admin123'.encode()).hexdigest()
-        
-        cursor.execute("""
-            INSERT OR IGNORE INTO users (username, password, role, email)
-            VALUES (?, ?, ?, ?)
-        """, ('admin', password_hash, 'admin', 'admin@emailmonitor.com'))
+        try:
+            # Check if admin user already exists
+            cursor.execute("SELECT COUNT(*) FROM users WHERE username = ?", ('admin',))
+            if cursor.fetchone()[0] > 0:
+                return  # Admin user already exists
+            
+            password_hash = hashlib.sha256('admin123'.encode()).hexdigest()
+            
+            cursor.execute("""
+                INSERT INTO users (username, password, role, email, is_active)
+                VALUES (?, ?, ?, ?, ?)
+            """, ('admin', password_hash, 'admin', 'admin@emailmonitor.com', True))
+            
+            self.logger.info("Admin user created successfully")
+        except Exception as e:
+            self.logger.error(f"Failed to create admin user: {e}")
+            # Don't raise exception, let the app continue
     
     def _create_initial_data(self, cursor):
         """Create initial demo applications"""
