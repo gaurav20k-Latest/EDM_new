@@ -321,14 +321,14 @@ class DatabaseService:
             # Get actionable emails count
             cursor.execute("""
                 SELECT COUNT(*) FROM email_classified 
-                WHERE is_actionable = 1 AND status IN ('pending', 'in_progress')
+                WHERE is_actionable = True AND status IN ('pending', 'in_progress')
             """)
             actionable_emails = cursor.fetchone()[0]
             
             # Get non-actionable emails count
             cursor.execute("""
                 SELECT COUNT(*) FROM email_classified 
-                WHERE is_actionable = 0
+                WHERE is_actionable = False
             """)
             non_actionable_emails = cursor.fetchone()[0]
             
