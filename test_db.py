@@ -27,7 +27,7 @@ def test_database_connection():
         print("🔄 Initializing database service...")
         db = DatabaseService()
         
-        print(f"   Database type: {'MS Access (.accdb)' if not db.use_sqlite else 'SQLite (.db)'}")
+        print(f"   Database type: MS Access (.accdb)")
         print(f"   Connection string: {db.connection_string}")
         print()
         
