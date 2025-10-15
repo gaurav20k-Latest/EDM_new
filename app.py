@@ -294,19 +294,47 @@ def internal_error(error):
 
 # Initialize database and start scheduler
 if __name__ == '__main__':
+    print("🚀 Starting Flask Email Monitor...")
+    
+    # Check if database file exists
+    if not os.path.exists(Config.DATABASE_PATH):
+        print(f"\n❌ Database file not found: {Config.DATABASE_PATH}")
+        print(f"📖 Please create the .accdb file first using one of these methods:")
+        print(f"   1. Run: create_database.bat")
+        print(f"   2. Run: powershell create_empty_accdb.ps1")  
+        print(f"   3. See: CREATE_ACCDB_MANUAL.md")
+        input("\nPress Enter to exit...")
+        exit(1)
+    
     # Initialize database tables if they don't exist
     try:
         db_service.initialize_database()
         app.logger.info('Database initialized successfully')
+        print("✅ Database connected and initialized")
     except Exception as e:
         app.logger.error(f"Database initialization error: {str(e)}")
+        print(f"❌ Database error: {str(e)}")
+        input("\nPress Enter to exit...")
+        exit(1)
     
     # Start the scheduler
     try:
         scheduler_service.start()
         app.logger.info('Scheduler started successfully')
+        print("✅ Scheduler started")
     except Exception as e:
         app.logger.error(f"Scheduler startup error: {str(e)}")
+        print(f"⚠️ Scheduler warning: {str(e)}")
+    
+    print(f"🌐 Open browser to: http://localhost:5000")
+    print(f"👤 Login: admin / admin123")
+    print()
     
     # Run the Flask app
-    app.run(debug=app.config['DEBUG'], host='0.0.0.0', port=5000)
+    try:
+        app.run(debug=app.config['DEBUG'], host='0.0.0.0', port=5000)
+    except KeyboardInterrupt:
+        print("\n👋 Shutting down Flask Email Monitor...")
+    except Exception as e:
+        print(f"❌ Application error: {str(e)}")
+        input("\nPress Enter to exit...")
