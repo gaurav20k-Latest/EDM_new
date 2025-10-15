@@ -68,20 +68,30 @@ class DatabaseService:
             raise
     
     def _create_tables(self, cursor):
-        """Create all required tables"""
+        """Create all required tables for MS Access"""
+        
+        # Check if tables exist first
+        existing_tables = self._get_existing_tables(cursor)
         
         # Users table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS users (
-                user_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT UNIQUE NOT NULL,
-                password TEXT NOT NULL,
-                role TEXT NOT NULL,
-                email TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                is_active INTEGER DEFAULT 1
-            )
-        ''')
+        if 'users' not in existing_tables:
+            cursor.execute('''
+                CREATE TABLE users (
+                    user_id AUTOINCREMENT PRIMARY KEY,
+                    username TEXT(50) NOT NULL,
+                    password TEXT(255) NOT NULL,
+                    role TEXT(20) NOT NULL,
+                    email TEXT(100),
+                    created_at DATETIME DEFAULT Now(),
+                    is_active YESNO DEFAULT True
+                )
+            ''')
+            
+            # Create unique index for username
+            try:
+                cursor.execute('CREATE UNIQUE INDEX idx_username ON users (username)')
+            except:
+                pass  # Index might already exist
         
         # Applications table
         cursor.execute('''
